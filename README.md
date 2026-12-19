@@ -6,9 +6,11 @@
 
 **Plugin version:** 1.1.4  
 **Works with:** Obsidian 1.7.2 or newer  
-**Author:** [Devin Newby](https://github.com/devinnewbyart)
+**Author:** [Devin N](https://github.com/devinnewbyart)
 
-> [!tip] What and Why: A Letter from the Developer (you can skip if you want :( )
+> [!NOTE]
+> What and Why: A Letter from the Developer (you can skip if you want :( )
+> 
 > In a world where writers now have to prove that we've actually written something ourselves, comes this plug in. I'm not sure why, but Obsidian doesn't have a native plugin for this, and I wasn't able to find one in the Community Plugins, so I made this one!
 > 
 > Very simply, Tracked Changes...well, it tracks the changes of the notes (or folders of notes) that you choose. It also has customizable settings! Neato! Also, it is completely offline and local, meaning that the plugin does *not* upload what you type to some database or something. Sure, I'm a stranger, and I could just be saying that, but I put my full government name as the author, so idk...just trust me, bro!
@@ -127,7 +129,9 @@ If you installed through Community plugins, use Obsidian’s normal update butto
 
 For a manual update, replace `main.js`, `manifest.json`, and `styles.css` with the newer versions.
 
-> [!warning] Keep your history
+> [!CAUTION]
+> Keep your history
+>
 > Do not delete `data.json` or your history folder while updating. They contain your starting copies and saved changes.
 
 ## Testing your first tracked note
@@ -145,7 +149,9 @@ For a manual update, replace `main.js`, `manifest.json`, and `styles.css` with t
 
 You should see your complete note with the new sentence highlighted.
 
-> [!tip] You still see nothing after following the instructions above?
+> [!tip]
+> You still see nothing after following the instructions above?
+>
 > Some of those small edits may still be waiting. Use **Settings → Tracked Changes → Pending changes**, or run **Flush all pending tracked changes** from the command palette. [How everyday tracking works](#-how-everyday-tracking-works) explains why.
 
 ## Choose notes and folders
@@ -182,7 +188,9 @@ After selecting a folder, you can turn off individual notes or subfolders.
 
 Selecting a folder again clears the exceptions beneath it and selects the whole folder. Selecting a deeper folder can also bring back part of a previously excluded area.
 
-> [!note] Moving a selected note
+> [!note]
+> Moving a selected note
+>
 > Once a note is being tracked, it will continue to be tracked even if you move it, rename it, or both! Ain't that neat?
 
 
@@ -235,7 +243,9 @@ Understanding that it may be difficult to know what to put the settings at when 
 | Balanced | 10 seconds | 30 seconds | 5 | Most writing and everyday use |
 | Generalized | 20 seconds | 60 seconds | 15 | Long drafting sessions with fewer history entries |
 
-> [!tip] Start with Balanced
+> [!tip]
+> Start with Balanced
+>
 > You can adjust the settings later as you tinker around and learn what works best for you. If you change the settings in a note that's already being tracked, new entries with these new settings will continue to appear within the same tracked changes note.
 
 ## Explore the Changes viewer
@@ -362,7 +372,9 @@ Each entry includes:
 
 While you can absolutely open and view these notes, it's not as pretty as the Changes viewer (which took forever to figure out), so just use that instead! I mean, you're welcome to do whatever, but that's my suggestion.
 
-> [!warning] DO NOT EDIT HISTORY NOTES!
+> [!warning]
+> DO NOT EDIT HISTORY NOTES!
+>
 > I *cannot* stress this enough! For the love of God, *do not edit the history notes*! The Changes viewer (and I guess technically the entire plugin as a whole) relies on the starting copy and the complete chain of saved changes. Changing or deleting parts of a history note can make later reconstruction impossible. So if you edit it and it crashes, that's on you! You have been warned in advance!
 
 ### Move history notes to another folder
@@ -371,7 +383,9 @@ Open **Settings → Tracked Changes → Storage**, enter a new vault folder, and
 
 The plugin copies and checks the history notes before updating their stored locations. Current and former history folders are protected from being tracked as ordinary writing.
 
-> [!note] Rename history notes inside Obsidian
+> [!NOTE]
+> Rename history notes inside Obsidian
+>
 > If you rename or move a history note, do it inside Obsidian while Tracked Changes is enabled. This lets the plugin follow the new location.
 
 
@@ -420,7 +434,9 @@ This leaves the history available in the Changes viewer. It is the right choice 
 3. Click **Delete**
 4. Confirm only if you are sure
 
-> [!danger] History deletion is PERMANENT!
+> [!CAUTION]
+> History deletion is PERMANENT!
+>
 > It for real cannot be undone. The original note is not changed, but its saved past is removed. Back up first if there is any chance you will need it.
 
 Deleting the record will remove the history note, its starting copy, and pending history data. It also turns off tracking for that source. An exclusion prevents a selected parent folder from immediately creating the history again.
@@ -479,7 +495,9 @@ A usable history needs **both** of these:
 
 The settings data contains each note’s starting copy and the connection between a source note and its history note. History notes alone are not enough to rebuild every version.
 
-> [!important] Check hidden folders
+> [!important]
+> Check hidden folders
+>
 > Some backup and sync tools skip hidden configuration folders such as `.obsidian`. Confirm that your backup includes the plugin’s `data.json`, not only your visible notes.
 
 ### A simple backup routine
@@ -523,7 +541,7 @@ The Changes viewer is a read-only text view. It will not show images, videos, or
 
 Cross-note paste attribution is an informed match, not proof. See [Pastes from other tracked notes](#-pastes-from-other-tracked-notes).
 
-## 🧰 Troubleshooting
+## Troubleshooting
 
 ### A new edit has not appeared
 
@@ -760,8 +778,10 @@ This does not create artificial snapshots of the whole note. It simply finishes 
 | **Cross-note paste** | Pasted text associated with another currently tracked note |
 | **Exclusion** | A note or folder intentionally left out of a broader selection |
 
-> [!success] YAY! Omg you're ready (and I'm finally done typing! Congrats to us BOTH!)
+> [!tip]
+> YAY! Omg you're ready (and I'm finally done typing! Congrats to us BOTH!)
+>
 > Start with a test note, make a few edits, and explore the Changes viewer to feel out the plugin. Once the workflow feels familiar, select the folders and/or individual notes that you'd like to actually track. Then ideally you'd forget about the plugin completely until you need it! Tracked Changes is just supposed to be something that is non-intrusive and completely out of the way!
 > 
-> # Final Message
-> Let me know if you encounter any issues, and I'll do my best to fix them. Also let me know if there are some features that you'd like to see! I'll be adding some of my own as things come up during my use, but you may work differently than I do, so reach out! Cheers!
+# Final Message
+Let me know if you encounter any issues, and I'll do my best to fix them. Also let me know if there are some features that you'd like to see! I'll be adding some of my own as things come up during my use, but you may work differently than I do, so reach out! Cheers!
