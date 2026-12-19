@@ -1,0 +1,203 @@
+.tracked-changes-description,
+.tracked-changes-status,
+.tracked-changes-legend {
+	color: var(--text-muted);
+}
+
+.tracked-changes-tree {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	max-height: 440px;
+	overflow: auto;
+	padding: 6px;
+}
+
+.tracked-changes-tree-row {
+	align-items: center;
+	display: flex;
+	gap: 6px;
+	min-height: 30px;
+	padding-left: calc(var(--tracked-changes-depth, 0) * 16px);
+}
+
+.tracked-changes-tree-row:hover {
+	background: var(--background-modifier-hover);
+}
+
+.tracked-changes-tree-row input[type="checkbox"] {
+	flex: 0 0 auto;
+	margin: 0;
+}
+
+.tracked-changes-tree-toggle {
+	align-items: center;
+	background: transparent;
+	border: 0;
+	box-shadow: none;
+	display: inline-flex;
+	height: 26px;
+	justify-content: center;
+	padding: 0;
+	width: 26px;
+}
+
+.tracked-changes-tree-toggle:focus-visible,
+.tracked-changes-view button:focus-visible,
+.tracked-changes-view select:focus-visible,
+.tracked-changes-tree-row input:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 2px;
+}
+
+.tracked-changes-tree-children.is-collapsed {
+	display: none;
+}
+
+.tracked-changes-tree-spacer {
+	flex: 0 0 26px;
+}
+
+.tracked-changes-folder-name {
+	font-weight: var(--font-medium);
+}
+
+.tracked-changes-file-name,
+.tracked-changes-folder-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tracked-changes-view {
+	padding: 12px;
+}
+
+.tracked-changes-toolbar,
+.tracked-changes-navigation,
+.tracked-changes-modes {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-bottom: 12px;
+}
+
+.tracked-changes-record-picker {
+	flex: 1 1 240px;
+	min-width: 0;
+}
+
+.tracked-changes-timestamps {
+	flex: 1 1 260px;
+	max-width: 100%;
+}
+
+.tracked-changes-source-title {
+	font-size: var(--font-ui-large);
+	overflow-wrap: anywhere;
+	margin: 12px 0 4px;
+}
+
+.tracked-changes-empty {
+	color: var(--text-muted);
+	padding: 16px 0;
+}
+
+.tracked-changes-error {
+	background: rgba(var(--color-red-rgb), 0.12);
+	border-radius: var(--radius-s);
+	color: var(--text-error);
+	margin: 8px 0;
+	padding: 10px;
+	white-space: pre-wrap;
+}
+
+.tracked-changes-modes button.is-active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.tracked-changes-entry-label {
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--font-semibold);
+	margin: 12px 0 4px;
+}
+
+.tracked-changes-document {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-small);
+	line-height: 1.55;
+	margin: 12px 0 0;
+	max-height: none;
+	overflow: auto;
+	padding: 12px;
+	tab-size: 4;
+	white-space: pre-wrap;
+	word-break: normal;
+	overflow-wrap: anywhere;
+}
+
+.tracked-changes-inserted {
+	background: var(--tracked-changes-insertion-color, #43a04740);
+	border-radius: 2px;
+}
+
+.tracked-changes-removed {
+	background: var(--tracked-changes-deletion-color, #e5393540);
+	border-radius: 2px;
+	text-decoration: line-through;
+	text-decoration-thickness: 1px;
+}
+
+.tracked-changes-cross-note-paste {
+	background: var(--tracked-changes-paste-color, #8e24aa55);
+	border-radius: 2px;
+}
+
+.tracked-changes-paste-attribution {
+	align-items: center;
+	color: var(--text-muted);
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 6px;
+}
+
+.tracked-changes-delete,
+.tracked-changes-delete:hover,
+.tracked-changes-delete:focus-visible {
+	background: var(--color-red);
+	color: var(--text-on-accent);
+}
+
+.tracked-changes-confirm-buttons {
+	display: flex;
+	gap: 8px;
+	justify-content: flex-end;
+	margin-top: 20px;
+}
+
+.tracked-changes-settings input[type="color"] {
+	cursor: pointer;
+	height: 32px;
+	padding: 2px;
+	width: 52px;
+}
+
+@media (max-width: 600px) {
+	.tracked-changes-view {
+		padding: 8px;
+	}
+
+	.tracked-changes-toolbar button,
+	.tracked-changes-navigation button,
+	.tracked-changes-modes button {
+		min-height: 40px;
+	}
+
+	.tracked-changes-tree-row {
+		min-height: 38px;
+	}
+}
