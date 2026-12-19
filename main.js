@@ -1726,6 +1726,7 @@ var TrackedChangesHistoryView = class extends import_obsidian.ItemView {
     this.selectedIndex = -1;
     this.mode = "after";
     this.renderRevision = 0;
+    this.visibleDocumentText = "";
   }
   getViewType() {
     return VIEW_TYPE_TRACKED_CHANGES;
@@ -1753,8 +1754,10 @@ var TrackedChangesHistoryView = class extends import_obsidian.ItemView {
   }
   async refresh() {
     const revision = ++this.renderRevision;
+    this.visibleDocumentText = "";
     this.contentEl.empty();
     this.contentEl.addClass("tracked-changes-view");
+    this.plugin.applyHighlightColorsTo(this.contentEl);
     if (!this.recordId) {
       this.renderRecordPicker();
       return;
@@ -1787,6 +1790,7 @@ var TrackedChangesHistoryView = class extends import_obsidian.ItemView {
     });
   }
   renderHistory() {
+    this.visibleDocumentText = "";
     this.contentEl.empty();
     const record = this.recordId ? this.plugin.getRecord(this.recordId) : void 0;
     if (!record) {
@@ -1813,6 +1817,12 @@ var TrackedChangesHistoryView = class extends import_obsidian.ItemView {
     const refreshButton = toolbar.createEl("button", { attr: { "aria-label": "Refresh history", title: "Refresh history" } });
     (0, import_obsidian.setIcon)(refreshButton, "refresh-cw");
     refreshButton.addEventListener("click", () => void this.refresh());
+    const copyButton = toolbar.createEl("button", {
+      text: "Copy text",
+      title: "Copy the currently displayed document text",
+      attr: { type: "button" }
+    });
+    copyButton.addEventListener("click", () => void this.copyVisibleDocument());
     this.contentEl.createEl("h3", { text: record.sourcePath, cls: "tracked-changes-source-title" });
     const status = record.deleted ? "Source deleted; reconstruction uses retained records." : record.enrolled ? "Tracked" : "Tracking stopped; log retained";
     this.contentEl.createDiv({ cls: "tracked-changes-status", text: status });
@@ -1895,15 +1905,18 @@ var TrackedChangesHistoryView = class extends import_obsidian.ItemView {
     }
   }
   renderPlainDocument(text) {
+    this.visibleDocumentText = text;
     const pre = this.contentEl.createEl("pre", { cls: "tracked-changes-document" });
-    pre.appendChild(document.createTextNode(text));
+    pre.appendChild(activeDocument.createTextNode(text));
   }
   renderDiffDocument(before, entry) {
+    const parts = [];
     const pre = this.contentEl.createEl("pre", { cls: "tracked-changes-document" });
     const append = (text, cls) => {
       if (!text) return;
+      parts.push(text);
       if (cls) pre.createSpan({ text, cls });
-      else pre.appendChild(document.createTextNode(text));
+      else pre.appendChild(activeDocument.createTextNode(text));
     };
     let cursor = 0;
     for (const op of entry.ops) {
@@ -1914,6 +1927,20 @@ var TrackedChangesHistoryView = class extends import_obsidian.ItemView {
       cursor = op.end;
     }
     append(before.slice(cursor));
+    this.visibleDocumentText = parts.join("");
+  }
+  async copyVisibleDocument() {
+    if (!this.visibleDocumentText) {
+      new import_obsidian.Notice("Tracked Changes: there is no document text to copy.");
+      return;
+    }
+    try {
+      await activeWindow.navigator.clipboard.writeText(this.visibleDocumentText);
+      new import_obsidian.Notice("Tracked Changes: visible document text copied.");
+    } catch (error) {
+      console.error("Tracked Changes: clipboard copy failed", error);
+      new import_obsidian.Notice("Tracked Changes: could not access the clipboard. Select the document text and copy it manually.", 8e3);
+    }
   }
 };
 
@@ -1924,6 +1951,163 @@ var TrackedChangesSettingTab = class extends import_obsidian2.PluginSettingTab {
     super(app, plugin);
     this.plugin = plugin;
   }
+  /** Obsidian 1.13+ renders these definitions and includes them in settings search. */
+  getSettingDefinitions() {
+    this.containerEl.addClass("tracked-changes-settings");
+    const refresh = () => {
+      if ((0, import_obsidian2.requireApiVersion)("1.13.0")) this.update();
+    };
+    return [
+      {
+        type: "group",
+        heading: "Notes and folders",
+        items: [
+          {
+            name: "Selection actions",
+            desc: "Checked: all current descendants tracked. Dash: partially tracked. Empty: not tracked. Already enrolled notes stay tracked if moved elsewhere.",
+            render: (setting) => this.renderSelectionActions(setting, refresh)
+          },
+          {
+            name: "Vault contents",
+            searchable: false,
+            render: (setting) => this.renderTree(setting.settingEl)
+          }
+        ]
+      },
+      {
+        type: "group",
+        heading: "Edit grouping",
+        items: [
+          {
+            name: "Inactivity delay",
+            desc: "Commit a group after this many seconds without another captured edit.",
+            control: { type: "slider", key: "debounceSeconds", min: 1, max: 60, step: 1 }
+          },
+          {
+            name: "Maximum group duration",
+            desc: "Commit during continuous editing when the group reaches this age.",
+            control: { type: "slider", key: "maxGroupSeconds", min: 5, max: 300, step: 5 }
+          },
+          {
+            name: "Minimum changed characters",
+            desc: "Inserted plus deleted characters. Smaller idle groups remain pending until more edits or a boundary flush.",
+            control: { type: "slider", key: "minChangedCharacters", min: 0, max: 100, step: 1 }
+          },
+          {
+            name: "Pending changes",
+            desc: "Force every pending group into its append-only log, including groups below the character threshold.",
+            action: () => {
+              void this.plugin.flushAllPending(true).then(refresh);
+            }
+          }
+        ]
+      },
+      {
+        type: "group",
+        heading: "Cross-note pastes",
+        items: [
+          {
+            name: "Minimum pasted-text length",
+            desc: "Minimum characters used to classify a cross-note paste. Shorter pastes are still logged normally with insertion highlighting.",
+            control: {
+              type: "number",
+              key: "crossNoteMinCharacters",
+              min: 20,
+              step: 1,
+              validate: (value) => Number.isInteger(value) && value >= 20 ? void 0 : "Enter a whole number of 20 or greater."
+            }
+          }
+        ]
+      },
+      {
+        type: "group",
+        heading: "Highlight colors",
+        items: [
+          {
+            name: "Insertion",
+            desc: "Background color for inserted text in the Changes window.",
+            control: { type: "color", key: "insertionColor" }
+          },
+          {
+            name: "Deletion",
+            desc: "Background color for removed text in the Changes window.",
+            control: { type: "color", key: "deletionColor" }
+          },
+          {
+            name: "Cross-note paste",
+            desc: "Separate background color for detected pastes from another tracked note.",
+            control: { type: "color", key: "crossNotePasteColor" }
+          }
+        ]
+      },
+      {
+        type: "group",
+        heading: "Storage",
+        items: [
+          {
+            name: "Tracked Changes folder",
+            searchable: false,
+            render: (setting) => this.renderStorageSetting(setting, refresh)
+          }
+        ]
+      },
+      {
+        type: "group",
+        heading: "History logs",
+        items: this.plugin.getAllRecords().length === 0 ? [{
+          name: "History logs",
+          searchable: false,
+          render: (setting) => {
+            setting.settingEl.createEl("p", { text: "No history logs yet.", cls: "tracked-changes-description" });
+          }
+        }] : this.plugin.getAllRecords().map((record) => ({
+          name: record.sourcePath,
+          searchable: false,
+          render: (setting) => this.renderHistoryRecord(setting, record, refresh)
+        }))
+      }
+    ];
+  }
+  getControlValue(key) {
+    switch (key) {
+      case "debounceSeconds":
+        return this.plugin.data.debounceSeconds;
+      case "maxGroupSeconds":
+        return this.plugin.data.maxGroupSeconds;
+      case "minChangedCharacters":
+        return this.plugin.data.minChangedCharacters;
+      case "crossNoteMinCharacters":
+        return this.plugin.data.crossNoteMinCharacters;
+      case "insertionColor":
+        return this.plugin.data.insertionColor;
+      case "deletionColor":
+        return this.plugin.data.deletionColor;
+      case "crossNotePasteColor":
+        return this.plugin.data.crossNotePasteColor;
+      default:
+        return void 0;
+    }
+  }
+  async setControlValue(key, value) {
+    switch (key) {
+      case "debounceSeconds":
+      case "maxGroupSeconds":
+      case "minChangedCharacters":
+        await this.plugin.updateGrouping(key, Number(value));
+        return;
+      case "crossNoteMinCharacters":
+        await this.plugin.updateCrossNoteMinCharacters(Number(value));
+        return;
+      case "insertionColor":
+      case "deletionColor":
+      case "crossNotePasteColor":
+        await this.plugin.updateHighlightColor(key, String(value));
+        return;
+      default:
+        throw new Error(`Unknown Tracked Changes setting: ${key}`);
+    }
+  }
+  /** Fallback for Obsidian versions before 1.13; newer versions use getSettingDefinitions(). */
   display() {
     const { containerEl } = this;
     containerEl.empty();
@@ -1933,19 +2117,17 @@ var TrackedChangesSettingTab = class extends import_obsidian2.PluginSettingTab {
       cls: "tracked-changes-description"
     });
     new import_obsidian2.Setting(containerEl).setName("Notes and folders").setHeading();
-    new import_obsidian2.Setting(containerEl).setDesc("Checked: all current descendants tracked. Dash: partially tracked. Empty: not tracked. Already enrolled notes stay tracked if moved elsewhere.").addButton(
-      (button) => button.setButtonText("Track active note").onClick(() => void this.plugin.trackActiveNote().then(() => this.display()))
-    ).addButton((button) => button.setButtonText("Refresh tree").onClick(() => this.display()));
-    this.renderTree();
+    this.renderSelectionActions(new import_obsidian2.Setting(containerEl), () => this.display());
+    this.renderTree(containerEl);
     new import_obsidian2.Setting(containerEl).setName("Edit grouping").setHeading();
     new import_obsidian2.Setting(containerEl).setName("Inactivity delay").setDesc("Commit a group after this many seconds without another captured edit.").addSlider(
-      (slider) => slider.setLimits(1, 60, 1).setValue(this.plugin.data.debounceSeconds).setDynamicTooltip().onChange((value) => void this.plugin.updateGrouping("debounceSeconds", value))
+      (slider) => slider.setLimits(1, 60, 1).setValue(this.plugin.data.debounceSeconds).onChange((value) => void this.plugin.updateGrouping("debounceSeconds", value))
     );
     new import_obsidian2.Setting(containerEl).setName("Maximum group duration").setDesc("Commit during continuous editing when the group reaches this age.").addSlider(
-      (slider) => slider.setLimits(5, 300, 5).setValue(this.plugin.data.maxGroupSeconds).setDynamicTooltip().onChange((value) => void this.plugin.updateGrouping("maxGroupSeconds", value))
+      (slider) => slider.setLimits(5, 300, 5).setValue(this.plugin.data.maxGroupSeconds).onChange((value) => void this.plugin.updateGrouping("maxGroupSeconds", value))
     );
     new import_obsidian2.Setting(containerEl).setName("Minimum changed characters").setDesc("Inserted plus deleted characters. Smaller idle groups remain pending until more edits or a boundary flush.").addSlider(
-      (slider) => slider.setLimits(0, 100, 1).setValue(this.plugin.data.minChangedCharacters).setDynamicTooltip().onChange((value) => void this.plugin.updateGrouping("minChangedCharacters", value))
+      (slider) => slider.setLimits(0, 100, 1).setValue(this.plugin.data.minChangedCharacters).onChange((value) => void this.plugin.updateGrouping("minChangedCharacters", value))
     );
     new import_obsidian2.Setting(containerEl).setName("Pending changes").setDesc("Force every pending group into its append-only log, including groups below the character threshold.").addButton(
       (button) => button.setButtonText("Flush now").onClick(() => void this.plugin.flushAllPending(true).then(() => this.display()))
@@ -1981,37 +2163,55 @@ var TrackedChangesSettingTab = class extends import_obsidian2.PluginSettingTab {
       });
     }
     new import_obsidian2.Setting(containerEl).setName("Storage").setHeading();
+    this.renderStorageSetting(new import_obsidian2.Setting(containerEl), () => this.display());
+    new import_obsidian2.Setting(containerEl).setName("History logs").setHeading();
+    const records = this.plugin.getAllRecords();
+    if (records.length === 0) containerEl.createEl("p", { text: "No history logs yet.", cls: "tracked-changes-description" });
+    for (const record of records) this.renderHistoryRecord(new import_obsidian2.Setting(containerEl), record, () => this.display());
+  }
+  renderSelectionActions(setting, refresh) {
+    setting.addButton(
+      (button) => button.setButtonText("Track active note").onClick(async () => {
+        await this.plugin.trackActiveNote();
+        refresh();
+      })
+    ).addButton((button) => button.setButtonText("Refresh tree").onClick(refresh));
+  }
+  renderStorageSetting(setting, refresh) {
     let folderValue = this.plugin.data.logFolder;
-    new import_obsidian2.Setting(containerEl).setName("Tracked Changes folder").setDesc("Existing logs are copied to the new folder before the association is updated. The old folder remains protected from tracking.").addText(
+    setting.setDesc("Existing logs are copied to the new folder before the association is updated. The old folder remains protected from tracking.").addText(
       (text) => text.setValue(folderValue).onChange((value) => {
         folderValue = value;
       })
     ).addButton(
       (button) => button.setButtonText("Apply and migrate").onClick(async () => {
         await this.plugin.changeLogFolder(folderValue);
-        this.display();
+        refresh();
       })
     );
-    new import_obsidian2.Setting(containerEl).setName("History logs").setHeading();
-    const records = this.plugin.getAllRecords();
-    if (records.length === 0) containerEl.createEl("p", { text: "No history logs yet.", cls: "tracked-changes-description" });
-    for (const record of records) {
-      const state = record.deleted ? "Deleted source" : record.enrolled ? "Tracked" : "Tracking stopped";
-      const runtime = this.plugin.getRuntime(record.id);
-      new import_obsidian2.Setting(containerEl).setName(record.sourcePath).setDesc(`${state} \xB7 ${record.logPath}${runtime?.error ? ` \xB7 ${runtime.error}` : ""}`).addButton((button) => button.setButtonText("Open history").onClick(() => void this.plugin.openHistory(record.id))).addExtraButton(
-        (button) => button.setIcon("file-text").setTooltip("Open change log").onClick(() => void this.plugin.openFilePath(record.logPath))
-      ).addButton(
-        (button) => button.setButtonText("Delete").setWarning().onClick(() => this.plugin.confirmDeleteHistory(record.id, () => this.display()))
-      );
-    }
   }
-  renderTree() {
-    const host = this.containerEl.createDiv({ cls: "tracked-changes-tree" });
+  renderHistoryRecord(setting, record, refresh) {
+    const state = record.deleted ? "Deleted source" : record.enrolled ? "Tracked" : "Tracking stopped";
+    const runtime = this.plugin.getRuntime(record.id);
+    setting.setDesc(`${state} \xB7 ${record.logPath}${runtime?.error ? ` \xB7 ${runtime.error}` : ""}`).addButton((button) => button.setButtonText("Open history").onClick(() => void this.plugin.openHistory(record.id))).addExtraButton(
+      (button) => button.setIcon("file-text").setTooltip("Open change log").onClick(() => void this.plugin.openFilePath(record.logPath))
+    ).addButton(
+      (button) => button.setButtonText("Delete").setClass("tracked-changes-delete").onClick(() => this.plugin.confirmDeleteHistory(record.id, refresh))
+    );
+  }
+  renderTree(host) {
+    for (const child of Array.from(host.children)) {
+      if (child.classList.contains("tracked-changes-tree")) child.remove();
+    }
+    const treeHost = host.createDiv({ cls: "tracked-changes-tree" });
     const renderFolder = (folder, depth, parent) => {
       if (this.plugin.isLogPath(folder.path)) return;
       const row = parent.createDiv({ cls: "tracked-changes-tree-row" });
       row.style.setProperty("--tracked-changes-depth", String(depth));
-      const toggle = row.createEl("button", { cls: "tracked-changes-tree-toggle", attr: { "aria-label": `Expand ${folder.path}` } });
+      const toggle = row.createEl("button", {
+        cls: "tracked-changes-tree-toggle",
+        attr: { type: "button", "aria-label": `Expand ${folder.path}` }
+      });
       (0, import_obsidian2.setIcon)(toggle, "chevron-right");
       const checkbox = row.createEl("input", { attr: { type: "checkbox", "aria-label": `Track folder ${folder.path}` } });
       const state = this.plugin.getFolderSelectionState(folder);
@@ -2027,11 +2227,15 @@ var TrackedChangesSettingTab = class extends import_obsidian2.PluginSettingTab {
         toggle.setAttr("aria-expanded", String(expanded));
       };
       setExpanded(expanded);
-      toggle.addEventListener("click", () => setExpanded(!expanded));
+      toggle.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        setExpanded(!expanded);
+      });
       checkbox.addEventListener("change", () => {
         checkbox.disabled = true;
         const action = state === "empty" ? this.plugin.trackFolder(folder.path) : this.plugin.untrackFolder(folder.path);
-        void action.finally(() => this.display());
+        void action.finally(() => this.refreshSettings());
       });
       const sorted = [...folder.children].sort((a, b) => {
         if (a instanceof import_obsidian2.TFolder && b instanceof import_obsidian2.TFile) return -1;
@@ -2045,7 +2249,8 @@ var TrackedChangesSettingTab = class extends import_obsidian2.PluginSettingTab {
         }
       }
     };
-    renderFolder(this.app.vault.getRoot(), 0, host);
+    renderFolder(this.app.vault.getRoot(), 0, treeHost);
+    return () => treeHost.remove();
   }
   renderFile(file, depth, parent) {
     const row = parent.createDiv({ cls: "tracked-changes-tree-row tracked-changes-file-row" });
@@ -2057,8 +2262,15 @@ var TrackedChangesSettingTab = class extends import_obsidian2.PluginSettingTab {
     checkbox.addEventListener("change", () => {
       checkbox.disabled = true;
       const action = checkbox.checked ? this.plugin.trackNote(file.path) : this.plugin.untrackNote(file.path);
-      void action.finally(() => this.display());
+      void action.finally(() => this.refreshSettings());
     });
+  }
+  refreshFromPlugin() {
+    this.refreshSettings();
+  }
+  refreshSettings() {
+    if ((0, import_obsidian2.requireApiVersion)("1.13.0")) this.update();
+    else this.display();
   }
 };
 
@@ -2107,13 +2319,18 @@ var TrackedChangesPlugin = class extends import_obsidian3.Plugin {
     this.recentCopy = null;
     this.ready = false;
     this.unloading = false;
+    this.settingsTab = null;
   }
   async onload() {
     await this.loadPluginData();
     this.applyHighlightColors();
     this.register(() => this.removeHighlightColors());
     this.registerView(VIEW_TYPE_TRACKED_CHANGES, (leaf) => new TrackedChangesHistoryView(leaf, this));
-    this.addSettingTab(new TrackedChangesSettingTab(this.app, this));
+    this.settingsTab = new TrackedChangesSettingTab(this.app, this);
+    this.addSettingTab(this.settingsTab);
+    this.register(() => {
+      this.settingsTab = null;
+    });
     this.addRibbonIcon("history", "Open tracked-change history", () => void this.openActiveOrChooseHistory());
     this.addCommand({ id: "track-active-note", name: "Track active note", callback: () => void this.trackActiveNote() });
     this.addCommand({ id: "untrack-active-note", name: "Stop tracking active note", callback: () => void this.untrackActiveNote() });
@@ -2125,7 +2342,7 @@ var TrackedChangesPlugin = class extends import_obsidian3.Plugin {
     this.addCommand({ id: "choose-history", name: "Choose a change history to open", callback: () => this.openHistoryPicker() });
     this.addCommand({
       id: "flush-pending",
-      name: "Flush all pending tracked changes",
+      name: "Flush all pending changes",
       callback: () => void this.flushAllPending(true).then(() => new import_obsidian3.Notice("Tracked Changes: pending changes flushed."))
     });
     this.registerEvent(
@@ -2134,7 +2351,7 @@ var TrackedChangesPlugin = class extends import_obsidian3.Plugin {
         if (file && this.ready && !this.unloading) this.captureEditorContent(file, editor.getValue());
       })
     );
-    this.registerDomEvent(document, "copy", (event) => {
+    this.registerDomEvent(activeDocument, "copy", (event) => {
       if (!this.ready || this.unloading) return;
       const file = this.app.workspace.getActiveFile();
       if (!file) return;
@@ -2146,6 +2363,7 @@ var TrackedChangesPlugin = class extends import_obsidian3.Plugin {
     });
     this.registerEvent(
       this.app.workspace.on("editor-paste", (event, _editor, info) => {
+        if (event.defaultPrevented) return;
         if (!this.ready || this.unloading || !info.file) return;
         const text = event.clipboardData?.getData("text/plain") ?? "";
         this.handlePotentialCrossNotePaste(info.file, text);
@@ -2365,7 +2583,7 @@ var TrackedChangesPlugin = class extends import_obsidian3.Plugin {
     if (!origin) {
       const candidates = [];
       const seen = /* @__PURE__ */ new Set();
-      for (const [sourcePath, sourceId] of this.pathIndex) {
+      for (const [, sourceId] of this.pathIndex) {
         if (sourceId === targetId || seen.has(sourceId)) continue;
         seen.add(sourceId);
         const source = this.data.records[sourceId];
@@ -2565,16 +2783,23 @@ var TrackedChangesPlugin = class extends import_obsidian3.Plugin {
     await this.savePluginData();
   }
   applyHighlightColors() {
-    const root = document.documentElement.style;
-    root.setProperty("--tracked-changes-insertion-color", `${this.data.insertionColor}55`);
-    root.setProperty("--tracked-changes-deletion-color", `${this.data.deletionColor}55`);
-    root.setProperty("--tracked-changes-paste-color", `${this.data.crossNotePasteColor}66`);
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_TRACKED_CHANGES)) {
+      if (leaf.view instanceof TrackedChangesHistoryView) this.applyHighlightColorsTo(leaf.view.contentEl);
+    }
+  }
+  applyHighlightColorsTo(element) {
+    element.style.setProperty("--tracked-changes-insertion-color", `${this.data.insertionColor}55`);
+    element.style.setProperty("--tracked-changes-deletion-color", `${this.data.deletionColor}55`);
+    element.style.setProperty("--tracked-changes-paste-color", `${this.data.crossNotePasteColor}66`);
   }
   removeHighlightColors() {
-    const root = document.documentElement.style;
-    root.removeProperty("--tracked-changes-insertion-color");
-    root.removeProperty("--tracked-changes-deletion-color");
-    root.removeProperty("--tracked-changes-paste-color");
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_TRACKED_CHANGES)) {
+      if (!(leaf.view instanceof TrackedChangesHistoryView)) continue;
+      const style = leaf.view.contentEl.style;
+      style.removeProperty("--tracked-changes-insertion-color");
+      style.removeProperty("--tracked-changes-deletion-color");
+      style.removeProperty("--tracked-changes-paste-color");
+    }
   }
   /* ------------------------- enrollment & paths ------------------------- */
   getMarkdownFile(path) {
@@ -2843,6 +3068,7 @@ var TrackedChangesPlugin = class extends import_obsidian3.Plugin {
         record.enrolled = false;
         record.deleted = true;
         await this.savePluginData();
+        this.settingsTab?.refreshFromPlugin();
       }
       return;
     }
@@ -2858,6 +3084,7 @@ var TrackedChangesPlugin = class extends import_obsidian3.Plugin {
       }
       this.data.selectedFolders = this.data.selectedFolders.filter((path) => !isPathInside(path, file.path));
       await this.savePluginData();
+      this.settingsTab?.refreshFromPlugin();
     }
   }
   async onPathRenamed(file, oldPath) {
@@ -2875,6 +3102,7 @@ var TrackedChangesPlugin = class extends import_obsidian3.Plugin {
         }
         logRecord.logPath = file.path;
         await this.savePluginData();
+        this.settingsTab?.refreshFromPlugin();
         return;
       }
       const id = this.pathIndex.get(oldPath);
@@ -2896,6 +3124,7 @@ var TrackedChangesPlugin = class extends import_obsidian3.Plugin {
         await this.renameLogForSource(this.data.records[id]);
       }
       if (!id && file.extension.toLowerCase() === "md" && this.shouldAutoTrack(file.path)) await this.enrollFile(file);
+      this.settingsTab?.refreshFromPlugin();
       return;
     }
     if (file instanceof import_obsidian3.TFolder) {
@@ -2928,6 +3157,7 @@ var TrackedChangesPlugin = class extends import_obsidian3.Plugin {
           await this.enrollFile(markdown);
         }
       }
+      this.settingsTab?.refreshFromPlugin();
     }
   }
   rebuildPathIndex() {
@@ -2971,7 +3201,9 @@ var TrackedChangesPlugin = class extends import_obsidian3.Plugin {
       }
       await this.ensureFolder(next);
       for (const copy of copies) {
-        if (copy.oldFile && !this.app.vault.getAbstractFileByPath(copy.newPath)) await this.app.vault.copy(copy.oldFile, copy.newPath);
+        if (copy.oldFile && !this.app.vault.getAbstractFileByPath(copy.newPath)) {
+          await this.app.vault.create(copy.newPath, await this.app.vault.read(copy.oldFile));
+        }
       }
       for (const copy of copies) {
         if (!this.app.vault.getAbstractFileByPath(copy.newPath)) throw new Error(`Copied log is missing: ${copy.newPath}`);
@@ -2984,7 +3216,7 @@ var TrackedChangesPlugin = class extends import_obsidian3.Plugin {
       for (const copy of copies) {
         try {
           if (copy.oldFile && copy.oldFile.path !== copy.record.logPath && this.app.vault.getAbstractFileByPath(copy.oldFile.path)) {
-            await this.app.vault.delete(copy.oldFile);
+            await this.app.fileManager.trashFile(copy.oldFile);
           }
         } catch (cleanupError) {
           console.error(`Tracked Changes: could not remove old log copy ${copy.oldFile?.path}`, cleanupError);
@@ -3019,7 +3251,7 @@ var TrackedChangesPlugin = class extends import_obsidian3.Plugin {
     delete this.data.pending[id];
     try {
       const log = this.app.vault.getAbstractFileByPath(record.logPath);
-      if (log instanceof import_obsidian3.TFile) await this.app.vault.delete(log);
+      if (log instanceof import_obsidian3.TFile) await this.app.fileManager.trashFile(log);
     } catch (error) {
       await this.savePluginData();
       new import_obsidian3.Notice(`Tracked Changes: could not delete ${record.logPath}. The history record was retained so you can retry.`, 8e3);
@@ -3051,13 +3283,13 @@ var TrackedChangesPlugin = class extends import_obsidian3.Plugin {
       (leaf2) => leaf2.view instanceof TrackedChangesHistoryView && leaf2.view.recordId === id
     );
     if (existing) {
-      this.app.workspace.revealLeaf(existing);
+      await this.app.workspace.revealLeaf(existing);
       await existing.view.refresh();
       return;
     }
     const leaf = this.app.workspace.getLeaf("tab");
     await leaf.setViewState({ type: VIEW_TYPE_TRACKED_CHANGES, active: true, state: { recordId: id } });
-    this.app.workspace.revealLeaf(leaf);
+    await this.app.workspace.revealLeaf(leaf);
   }
   async openFilePath(path) {
     const file = this.app.vault.getAbstractFileByPath(path);
@@ -3109,7 +3341,7 @@ var DeleteHistoryModal = class extends import_obsidian3.Modal {
     this.titleEl.setText("Delete tracked-change history?");
     this.contentEl.createEl("p", { text: `Permanently delete ${this.record.logPath}?` });
     this.contentEl.createEl("p", {
-      text: `This removes the log, baseline, and pending history state for ${this.record.sourcePath}. The source note itself will not be changed. This action cannot be undone.`
+      text: `This removes the baseline and pending history state for ${this.record.sourcePath}, and moves the history note to trash using your Obsidian deletion preference. The source note itself will not be changed. This cannot be undone by the plugin.`
     });
     const buttons = this.contentEl.createDiv({ cls: "tracked-changes-confirm-buttons" });
     const cancel = buttons.createEl("button", { text: "Cancel" });

@@ -126,6 +126,7 @@
 .tracked-changes-document {
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-s);
+	cursor: text;
 	font-family: var(--font-monospace);
 	font-size: var(--font-ui-small);
 	line-height: 1.55;
@@ -137,6 +138,13 @@
 	white-space: pre-wrap;
 	word-break: normal;
 	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.tracked-changes-document * {
+	-webkit-user-select: text;
+	user-select: text;
 }
 
 .tracked-changes-inserted {

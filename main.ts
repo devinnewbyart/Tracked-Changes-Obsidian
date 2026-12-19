@@ -81,13 +81,18 @@ export default class TrackedChangesPlugin extends Plugin {
 	private recentCopy: { sourceRecordId: string; text: string; at: number } | null = null;
 	private ready = false;
 	private unloading = false;
+	private settingsTab: TrackedChangesSettingTab | null = null;
 
 	async onload(): Promise<void> {
 		await this.loadPluginData();
 		this.applyHighlightColors();
 		this.register(() => this.removeHighlightColors());
 		this.registerView(VIEW_TYPE_TRACKED_CHANGES, (leaf) => new TrackedChangesHistoryView(leaf, this));
-		this.addSettingTab(new TrackedChangesSettingTab(this.app, this));
+		this.settingsTab = new TrackedChangesSettingTab(this.app, this);
+		this.addSettingTab(this.settingsTab);
+		this.register(() => {
+			this.settingsTab = null;
+		});
 
 		this.addRibbonIcon("history", "Open tracked-change history", () => void this.openActiveOrChooseHistory());
 		this.addCommand({ id: "track-active-note", name: "Track active note", callback: () => void this.trackActiveNote() });
@@ -100,7 +105,7 @@ export default class TrackedChangesPlugin extends Plugin {
 		this.addCommand({ id: "choose-history", name: "Choose a change history to open", callback: () => this.openHistoryPicker() });
 		this.addCommand({
 			id: "flush-pending",
-			name: "Flush all pending tracked changes",
+			name: "Flush all pending changes",
 			callback: () => void this.flushAllPending(true).then(() => new Notice("Tracked Changes: pending changes flushed.")),
 		});
 
@@ -110,7 +115,7 @@ export default class TrackedChangesPlugin extends Plugin {
 				if (file && this.ready && !this.unloading) this.captureEditorContent(file, editor.getValue());
 			}),
 		);
-		this.registerDomEvent(document, "copy", (event: ClipboardEvent) => {
+		this.registerDomEvent(activeDocument, "copy", (event: ClipboardEvent) => {
 			if (!this.ready || this.unloading) return;
 			const file = this.app.workspace.getActiveFile();
 			if (!file) return;
@@ -127,8 +132,10 @@ export default class TrackedChangesPlugin extends Plugin {
 		});
 		this.registerEvent(
 			this.app.workspace.on("editor-paste", (event, _editor, info) => {
+				if (event.defaultPrevented) return;
 				if (!this.ready || this.unloading || !info.file) return;
 				const text = event.clipboardData?.getData("text/plain") ?? "";
+				// Observe only: Obsidian must still perform the paste, so do not call preventDefault().
 				this.handlePotentialCrossNotePaste(info.file, text);
 			}),
 		);
@@ -372,7 +379,7 @@ export default class TrackedChangesPlugin extends Plugin {
 		if (!origin) {
 			const candidates: TrackedRecord[] = [];
 			const seen = new Set<string>();
-			for (const [sourcePath, sourceId] of this.pathIndex) {
+			for (const [, sourceId] of this.pathIndex) {
 				if (sourceId === targetId || seen.has(sourceId)) continue;
 				seen.add(sourceId);
 				const source = this.data.records[sourceId];
@@ -597,17 +604,25 @@ export default class TrackedChangesPlugin extends Plugin {
 	}
 
 	private applyHighlightColors(): void {
-		const root = document.documentElement.style;
-		root.setProperty("--tracked-changes-insertion-color", `${this.data.insertionColor}55`);
-		root.setProperty("--tracked-changes-deletion-color", `${this.data.deletionColor}55`);
-		root.setProperty("--tracked-changes-paste-color", `${this.data.crossNotePasteColor}66`);
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_TRACKED_CHANGES)) {
+			if (leaf.view instanceof TrackedChangesHistoryView) this.applyHighlightColorsTo(leaf.view.contentEl);
+		}
+	}
+
+	applyHighlightColorsTo(element: HTMLElement): void {
+		element.style.setProperty("--tracked-changes-insertion-color", `${this.data.insertionColor}55`);
+		element.style.setProperty("--tracked-changes-deletion-color", `${this.data.deletionColor}55`);
+		element.style.setProperty("--tracked-changes-paste-color", `${this.data.crossNotePasteColor}66`);
 	}
 
 	private removeHighlightColors(): void {
-		const root = document.documentElement.style;
-		root.removeProperty("--tracked-changes-insertion-color");
-		root.removeProperty("--tracked-changes-deletion-color");
-		root.removeProperty("--tracked-changes-paste-color");
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_TRACKED_CHANGES)) {
+			if (!(leaf.view instanceof TrackedChangesHistoryView)) continue;
+			const style = leaf.view.contentEl.style;
+			style.removeProperty("--tracked-changes-insertion-color");
+			style.removeProperty("--tracked-changes-deletion-color");
+			style.removeProperty("--tracked-changes-paste-color");
+		}
 	}
 
 	/* ------------------------- enrollment & paths ------------------------- */
@@ -905,6 +920,7 @@ export default class TrackedChangesPlugin extends Plugin {
 				record.enrolled = false;
 				record.deleted = true;
 				await this.savePluginData();
+				this.settingsTab?.refreshFromPlugin();
 			}
 			return;
 		}
@@ -920,6 +936,7 @@ export default class TrackedChangesPlugin extends Plugin {
 			}
 			this.data.selectedFolders = this.data.selectedFolders.filter((path) => !isPathInside(path, file.path));
 			await this.savePluginData();
+			this.settingsTab?.refreshFromPlugin();
 		}
 	}
 
@@ -941,6 +958,7 @@ export default class TrackedChangesPlugin extends Plugin {
 				}
 				logRecord.logPath = file.path;
 				await this.savePluginData();
+				this.settingsTab?.refreshFromPlugin();
 				return;
 			}
 
@@ -963,6 +981,7 @@ export default class TrackedChangesPlugin extends Plugin {
 				await this.renameLogForSource(this.data.records[id]);
 			}
 			if (!id && file.extension.toLowerCase() === "md" && this.shouldAutoTrack(file.path)) await this.enrollFile(file);
+			this.settingsTab?.refreshFromPlugin();
 			return;
 		}
 
@@ -996,6 +1015,7 @@ export default class TrackedChangesPlugin extends Plugin {
 					await this.enrollFile(markdown);
 				}
 			}
+			this.settingsTab?.refreshFromPlugin();
 		}
 	}
 
@@ -1043,7 +1063,10 @@ export default class TrackedChangesPlugin extends Plugin {
 
 			await this.ensureFolder(next);
 			for (const copy of copies) {
-				if (copy.oldFile && !this.app.vault.getAbstractFileByPath(copy.newPath)) await this.app.vault.copy(copy.oldFile, copy.newPath);
+				if (copy.oldFile && !this.app.vault.getAbstractFileByPath(copy.newPath)) {
+					// Logs are Markdown text; Vault.create also works before Vault.copy was introduced in 1.8.7.
+					await this.app.vault.create(copy.newPath, await this.app.vault.read(copy.oldFile));
+				}
 			}
 			// Validate every destination before changing any association.
 			for (const copy of copies) {
@@ -1059,7 +1082,7 @@ export default class TrackedChangesPlugin extends Plugin {
 			for (const copy of copies) {
 				try {
 					if (copy.oldFile && copy.oldFile.path !== copy.record.logPath && this.app.vault.getAbstractFileByPath(copy.oldFile.path)) {
-						await this.app.vault.delete(copy.oldFile);
+						await this.app.fileManager.trashFile(copy.oldFile);
 					}
 				} catch (cleanupError) {
 					console.error(`Tracked Changes: could not remove old log copy ${copy.oldFile?.path}`, cleanupError);
@@ -1098,7 +1121,7 @@ export default class TrackedChangesPlugin extends Plugin {
 
 		try {
 			const log = this.app.vault.getAbstractFileByPath(record.logPath);
-			if (log instanceof TFile) await this.app.vault.delete(log);
+			if (log instanceof TFile) await this.app.fileManager.trashFile(log);
 		} catch (error) {
 			await this.savePluginData();
 			new Notice(`Tracked Changes: could not delete ${record.logPath}. The history record was retained so you can retry.`, 8000);
@@ -1134,13 +1157,13 @@ export default class TrackedChangesPlugin extends Plugin {
 			(leaf) => leaf.view instanceof TrackedChangesHistoryView && leaf.view.recordId === id,
 		);
 		if (existing) {
-			this.app.workspace.revealLeaf(existing);
+			await this.app.workspace.revealLeaf(existing);
 			await (existing.view as TrackedChangesHistoryView).refresh();
 			return;
 		}
 		const leaf = this.app.workspace.getLeaf("tab");
 		await leaf.setViewState({ type: VIEW_TYPE_TRACKED_CHANGES, active: true, state: { recordId: id } });
-		this.app.workspace.revealLeaf(leaf);
+		await this.app.workspace.revealLeaf(leaf);
 	}
 
 	async openFilePath(path: string): Promise<void> {
@@ -1202,7 +1225,7 @@ class DeleteHistoryModal extends Modal {
 		this.titleEl.setText("Delete tracked-change history?");
 		this.contentEl.createEl("p", { text: `Permanently delete ${this.record.logPath}?` });
 		this.contentEl.createEl("p", {
-			text: `This removes the log, baseline, and pending history state for ${this.record.sourcePath}. The source note itself will not be changed. This action cannot be undone.`,
+			text: `This removes the baseline and pending history state for ${this.record.sourcePath}, and moves the history note to trash using your Obsidian deletion preference. The source note itself will not be changed. This cannot be undone by the plugin.`,
 		});
 		const buttons = this.contentEl.createDiv({ cls: "tracked-changes-confirm-buttons" });
 		const cancel = buttons.createEl("button", { text: "Cancel" });

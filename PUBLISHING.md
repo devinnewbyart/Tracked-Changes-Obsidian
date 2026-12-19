@@ -1,13 +1,13 @@
 # Publishing Tracked Changes to GitHub and the Obsidian Community directory
 
-This guide is for **Tracked Changes 1.1.1**. It assumes you already have GitHub and Obsidian accounts. It does not publish anything on your behalf.
+This guide is for **Tracked Changes 1.1.4**. It assumes you already have GitHub and Obsidian accounts. It does not publish anything on your behalf.
 
 Throughout this guide:
 
 - `<owner>` means your GitHub username or organization name.
 - `<repository>` means the repository name you choose.
 - `<owner>/<repository>` is the repository’s full GitHub identifier.
-- Use the exact tag **`1.1.1`**, without a leading `v`.
+- Use the exact tag **`1.1.4`**, without a leading `v`.
 
 Official references:
 
@@ -43,23 +43,24 @@ Before creating the public release, use a disposable test vault and verify the b
 
    ```sh
    npm ci
+   npm run lint
    npm test
    npm run build
    ```
 
 4. Confirm that these versions all agree:
-   - `manifest.json`: `1.1.1`
-   - `package.json`: `1.1.1`
-   - the root package entry in `package-lock.json`: `1.1.1`
-   - `versions.json`: contains a `1.1.1` entry mapped to `1.4.0`
+   - `manifest.json`: `1.1.4`
+   - `package.json`: `1.1.4`
+   - the root package entry in `package-lock.json`: `1.1.4`
+   - `versions.json`: contains a `1.1.4` entry mapped to `1.7.2`
 5. Confirm that `manifest.json` contains:
 
    ```json
    {
      "id": "tracked-changes",
      "name": "Tracked Changes",
-     "version": "1.1.1",
-     "minAppVersion": "1.4.0",
+     "version": "1.1.4",
+     "minAppVersion": "1.7.2",
      "author": "Devin Newby",
      "authorUrl": "https://github.com/devinnewbyart",
      "isDesktopOnly": false
@@ -117,6 +118,7 @@ Choose either the browser method or the Git command-line method.
    - `package-lock.json`
    - `tsconfig.json`
    - `esbuild.config.mjs`
+   - `eslint.config.mjs`
    - `.gitignore`
    - all `.ts` source files
    - `styles.css`
@@ -125,7 +127,7 @@ Choose either the browser method or the Git command-line method.
    - `THIRD_PARTY_NOTICES.md`
 5. You may include the built `main.js`, but the release attachment is still mandatory. The supplied `.gitignore` ignores `main.js` for normal Git workflows because it is a build artifact.
 6. Scroll to the commit section.
-7. Enter a commit message such as `Publish Tracked Changes 1.1.1 source`.
+7. Enter a commit message such as `Publish Tracked Changes 1.1.4 source`.
 8. Commit directly to the default branch.
 9. Open the repository root and verify that `manifest.json`, `README.md`, and `LICENSE` are at the top level—not inside a nested folder.
 
@@ -136,7 +138,7 @@ From the extracted source project directory:
 ```sh
 git init
 git add .
-git commit -m "Publish Tracked Changes 1.1.1 source"
+git commit -m "Publish Tracked Changes 1.1.4 source"
 git branch -M main
 git remote add origin https://github.com/<owner>/<repository>.git
 git push -u origin main
@@ -156,7 +158,7 @@ Confirm on GitHub that the default branch contains the current root `manifest.js
 6. Optionally add topics such as `obsidian`, `obsidian-plugin`, `change-history`, and `versioning`.
 7. Do not add a `fundingUrl` to the manifest unless it points to a genuine financial-support service.
 
-## 6. Create the 1.1.1 GitHub release
+## 6. Create the 1.1.4 GitHub release
 
 1. Open the repository’s main page.
 2. In the right-hand sidebar, click **Releases**. You can also open:
@@ -170,22 +172,22 @@ Confirm on GitHub that the default branch contains the current root `manifest.js
 5. Type exactly:
 
    ```text
-   1.1.1
+   1.1.4
    ```
 
-6. Choose **Create new tag: 1.1.1 on publish**.
+6. Choose **Create new tag: 1.1.4 on publish**.
 7. Set the target to the default branch containing the verified source.
-8. Use `1.1.1` as the release title for clarity. Obsidian does not use the release title functionally, but an exact version title avoids ambiguity.
+8. Use `1.1.4` as the release title for clarity. Obsidian does not use the release title functionally, but an exact version title avoids ambiguity.
 9. Paste the following into the release description and adjust only if you have actually performed additional testing:
 
    ````markdown
-   ## Tracked Changes 1.1.1
+   ## Tracked Changes 1.1.4
 
-   - Set the manifest author to Devin Newby.
-   - Set the author URL to https://github.com/devinnewbyart.
-   - Renamed the history tab to **Changes**.
-   - Removed a redundant settings heading for Obsidian guideline alignment.
-   - Added the MIT license and publication documentation.
+   - Fixed insertion, deletion, and cross-note-paste color pickers not changing rendered highlights.
+   - Applied selected colors directly to every open Changes view, so existing entries update immediately.
+   - Applied saved colors whenever a Changes view renders, including newly created tracked notes and popout windows.
+   - Preserved existing history records, log associations, the `tracked-changes` plugin ID, and the Obsidian 1.7.2 minimum version.
+   - Official Obsidian lint, 17 automated tests, the production build, and targeted compiled-path and Chromium color checks pass.
 
    Existing tracked-note records, log associations, and the `tracked-changes` plugin ID are preserved.
 
@@ -205,7 +207,7 @@ Confirm on GitHub that the default branch contains the current root `manifest.js
 
    ### Compatibility
 
-   Requires Obsidian 1.4.0 or newer.
+   Requires Obsidian 1.7.2 or newer.
    ````
 
 10. Under **Attach binaries**, upload these four files separately:
@@ -215,18 +217,18 @@ Confirm on GitHub that the default branch contains the current root `manifest.js
     - `THIRD_PARTY_NOTICES.md` for the bundled dependency’s license attribution
 11. Optionally attach `tracked-changes-plugin.zip` for convenient manual installation. Keep the three required individual files as well.
 12. Do not rely only on GitHub’s automatically generated **Source code (zip)** and **Source code (tar.gz)** assets. Those do not replace the required production attachments.
-13. Leave **Set as a pre-release** unchecked for the public 1.1.1 release.
+13. Leave **Set as a pre-release** unchecked for the public 1.1.4 release.
 14. Click **Publish release**.
 
 ## 7. Verify the published release before submission
 
 Open the release page and check every item:
 
-1. The tag is exactly `1.1.1`, not `v1.1.1` or `1.1`.
+1. The tag is exactly `1.1.4`, not `v1.1.4` or `1.1`.
 2. The release is published, not still a draft.
 3. `main.js`, `manifest.json`, and `styles.css` appear as separate downloadable assets.
 4. Download each asset and compare it with the supplied production file.
-5. Open the release’s `manifest.json` attachment and verify that its version is `1.1.1` and its ID is `tracked-changes`.
+5. Open the release’s `manifest.json` attachment and verify that its version is `1.1.4` and its ID is `tracked-changes`.
 6. Open the repository’s root `manifest.json` on the default branch and verify the same version and ID.
 7. Confirm that `main.js` is the production bundle, not the TypeScript source or an HTML error page.
 8. Confirm that the repository has a public README and LICENSE.
@@ -234,9 +236,9 @@ Open the release page and check every item:
 The expected asset URL pattern is:
 
 ```text
-https://github.com/<owner>/<repository>/releases/download/1.1.1/main.js
-https://github.com/<owner>/<repository>/releases/download/1.1.1/manifest.json
-https://github.com/<owner>/<repository>/releases/download/1.1.1/styles.css
+https://github.com/<owner>/<repository>/releases/download/1.1.4/main.js
+https://github.com/<owner>/<repository>/releases/download/1.1.4/manifest.json
+https://github.com/<owner>/<repository>/releases/download/1.1.4/styles.css
 ```
 
 You do not need to construct those URLs for Obsidian; they are listed only to help diagnose missing or mismatched assets.
@@ -253,7 +255,7 @@ The current official process uses the Community directory website. A manual edit
 6. Review the information imported from the root `manifest.json`:
    - ID: `tracked-changes`
    - Name: `Tracked Changes`
-   - Version: `1.1.1`
+   - Version: `1.1.4`
    - Author: `Devin Newby`
    - Description: the manifest description
 7. Review the directory’s submission form and policy confirmations. Complete every required acknowledgement truthfully.
@@ -288,6 +290,7 @@ You submit the plugin to the directory only once. For later versions:
 
    ```sh
    npm ci
+   npm run lint
    npm test
    npm run build
    ```

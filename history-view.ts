@@ -1,7 +1,7 @@
 import { ItemView, Notice, setIcon, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import { reconstructAt } from "./log";
 import { formatTimestamp } from "./log";
-import { VIEW_TYPE_TRACKED_CHANGES, type ChangeEntry, type ChangeOp } from "./types";
+import { VIEW_TYPE_TRACKED_CHANGES, type ChangeEntry } from "./types";
 import type TrackedChangesPlugin from "./main";
 
 type ViewMode = "after" | "before" | "inline";
@@ -11,6 +11,7 @@ export class TrackedChangesHistoryView extends ItemView {
 	private selectedIndex = -1;
 	private mode: ViewMode = "after";
 	private renderRevision = 0;
+	private visibleDocumentText = "";
 
 	constructor(leaf: WorkspaceLeaf, private readonly plugin: TrackedChangesPlugin) {
 		super(leaf);
@@ -49,8 +50,10 @@ export class TrackedChangesHistoryView extends ItemView {
 
 	async refresh(): Promise<void> {
 		const revision = ++this.renderRevision;
+		this.visibleDocumentText = "";
 		this.contentEl.empty();
 		this.contentEl.addClass("tracked-changes-view");
+		this.plugin.applyHighlightColorsTo(this.contentEl);
 		if (!this.recordId) {
 			this.renderRecordPicker();
 			return;
@@ -85,6 +88,7 @@ export class TrackedChangesHistoryView extends ItemView {
 	}
 
 	private renderHistory(): void {
+		this.visibleDocumentText = "";
 		this.contentEl.empty();
 		const record = this.recordId ? this.plugin.getRecord(this.recordId) : undefined;
 		if (!record) {
@@ -113,6 +117,12 @@ export class TrackedChangesHistoryView extends ItemView {
 		const refreshButton = toolbar.createEl("button", { attr: { "aria-label": "Refresh history", title: "Refresh history" } });
 		setIcon(refreshButton, "refresh-cw");
 		refreshButton.addEventListener("click", () => void this.refresh());
+		const copyButton = toolbar.createEl("button", {
+			text: "Copy text",
+			title: "Copy the currently displayed document text",
+			attr: { type: "button" },
+		});
+		copyButton.addEventListener("click", () => void this.copyVisibleDocument());
 
 		this.contentEl.createEl("h3", { text: record.sourcePath, cls: "tracked-changes-source-title" });
 		const status = record.deleted ? "Source deleted; reconstruction uses retained records." : record.enrolled ? "Tracked" : "Tracking stopped; log retained";
@@ -201,19 +211,22 @@ export class TrackedChangesHistoryView extends ItemView {
 	}
 
 	private renderPlainDocument(text: string): void {
+		this.visibleDocumentText = text;
 		const pre = this.contentEl.createEl("pre", { cls: "tracked-changes-document" });
-		pre.appendChild(document.createTextNode(text));
+		pre.appendChild(activeDocument.createTextNode(text));
 	}
 
 	private renderDiffDocument(before: string, entry: ChangeEntry): void {
+		const parts: string[] = [];
 		const pre = this.contentEl.createEl("pre", { cls: "tracked-changes-document" });
 		const append = (text: string, cls?: string) => {
 			if (!text) return;
+			parts.push(text);
 			if (cls) pre.createSpan({ text, cls });
-			else pre.appendChild(document.createTextNode(text));
+			else pre.appendChild(activeDocument.createTextNode(text));
 		};
 		let cursor = 0;
-		for (const op of entry.ops as ChangeOp[]) {
+		for (const op of entry.ops) {
 			if (before.slice(op.start, op.end) !== op.removed) throw new Error("Removed text does not match the reconstructed state");
 			append(before.slice(cursor, op.start));
 			if (this.mode !== "after") append(op.removed, "tracked-changes-removed");
@@ -221,5 +234,20 @@ export class TrackedChangesHistoryView extends ItemView {
 			cursor = op.end;
 		}
 		append(before.slice(cursor));
+		this.visibleDocumentText = parts.join("");
+	}
+
+	private async copyVisibleDocument(): Promise<void> {
+		if (!this.visibleDocumentText) {
+			new Notice("Tracked Changes: there is no document text to copy.");
+			return;
+		}
+		try {
+			await activeWindow.navigator.clipboard.writeText(this.visibleDocumentText);
+			new Notice("Tracked Changes: visible document text copied.");
+		} catch (error) {
+			console.error("Tracked Changes: clipboard copy failed", error);
+			new Notice("Tracked Changes: could not access the clipboard. Select the document text and copy it manually.", 8000);
+		}
 	}
 }

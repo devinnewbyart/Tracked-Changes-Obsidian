@@ -3,10 +3,10 @@
 Tracked Changes records compact, timestamped edits for selected Markdown notes and recursive folder selections. Each source note receives its own append-only Markdown change log, and the history viewer reconstructs the complete document at any recorded timestamp without storing a full snapshot per entry.
 
 **Author:** [Devin Newby](https://github.com/devinnewbyart)  
-**Release:** 1.1.1  
+**Release:** 1.1.4  
 **License:** MIT
 
-Release 1.1.1 sets the public author metadata, makes the history tab title simply **Changes**, and removes a redundant settings heading. It preserves the `tracked-changes` plugin ID and existing history associations.
+Release 1.1.4 fixes highlight-color updates for existing and newly opened Changes views. The three selected colors now apply directly to each view immediately, including popout windows, and persist across restarts. The `tracked-changes` plugin ID, existing history associations, and Obsidian 1.7.2 minimum version remain unchanged.
 
 For detailed GitHub release and Obsidian Community submission steps, see [PUBLISHING.md](./PUBLISHING.md). Third-party licensing is documented in [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 
@@ -17,7 +17,7 @@ The configured defaults are the values selected for this implementation:
 - **Inactivity grouping:** 10 seconds.
 - **Maximum group duration:** 30 seconds while editing continuously.
 - **Minimum change size:** 5 inserted plus deleted characters, counted cumulatively across the pending group.
-- An idle group below 5 characters remains pending. It is committed when later edits bring it above the threshold, when the note/leaf changes, when history is opened, when tracking settings change, when tracking stops, or when **Flush all pending tracked changes** runs.
+- An idle group below 5 characters remains pending. It is committed when later edits bring it above the threshold, when the note/leaf changes, when history is opened, when tracking settings change, when tracking stops, or when **Flush all pending changes** runs.
 - The entry timestamp is the last captured edit time in that group. Offline changes reconciled at startup use the file modification time.
 
 All three values can be changed in the plugin settings. Changing them first flushes pending groups so that old and new grouping rules are not mixed.
@@ -34,7 +34,7 @@ No build step or additional runtime dependency is needed for the ready-to-instal
 
 ## Build from source
 
-Requirements: Node.js 20 or newer and npm.
+Requirements: Node.js 22.13 or newer recommended (Node.js 20.19+ is also supported) and npm.
 
 ```sh
 npm install
@@ -47,13 +47,14 @@ npm run build
 npm run dev
 ```
 
-Run the automated diff and reconstruction tests:
+Run the official Obsidian lint checks and automated tests:
 
 ```sh
+npm run lint
 npm test
 ```
 
-The manifest requires Obsidian 1.4.0 or newer. Exact resolved dependency versions are in `package-lock.json`.
+The manifest requires Obsidian 1.7.2 or newer. Exact resolved dependency versions are in `package-lock.json`.
 
 ## Using the plugin
 
@@ -92,7 +93,7 @@ The plugin only appends entries with Obsidian’s `Vault.append`; it does not re
 
 The storage setting can migrate logs to another vault-relative folder. Destination files are copied and validated before associations are updated. Current, former, and manually renamed log paths are protected from tracking.
 
-The red **Delete** button beside a record asks for confirmation first. Confirmed deletion permanently removes that history log, its baseline, and its pending history state, and deselects the source. The source note itself is not changed. An exclusion prevents a selected parent folder from immediately recreating the deleted history.
+The red **Delete** button beside a record asks for confirmation first. Confirmed deletion removes the record, baseline, and pending history state, deselects the source, and moves the history note to trash using the user’s Obsidian deletion preference. The source note itself is not changed. An exclusion prevents a selected parent folder from immediately recreating the deleted history.
 
 ### Cross-note pastes
 
@@ -109,7 +110,7 @@ The minimum match length defaults to **40 characters** and accepts whole numbers
 
 ### Highlight colors
 
-**Settings → Tracked Changes → Highlight colors** provides separate color pickers for insertion, deletion, and cross-note paste highlighting. Changes apply immediately and persist across restarts.
+**Settings → Tracked Changes → Highlight colors** provides separate color pickers for insertion, deletion, and cross-note paste highlighting. Changes apply immediately to open Changes views, including popout windows, and persist across restarts. Newly opened views apply the saved colors when they render.
 
 ### View historical context
 
@@ -121,6 +122,7 @@ Use **Open history for active note**, the ribbon icon, a note’s context menu, 
 - **Inline changes** shows removed text with strikethrough and inserted text highlighted in full-document context.
 - Detected cross-note pastes use their own color and include source attribution; an **Open source note** button appears when the attributed source still exists.
 - **Source** opens the current note if it still exists; **Change log** opens the append-only Markdown log.
+- **Copy text** copies the currently displayed reconstruction. Select **Before change** first to copy the complete earlier version for restoration; document text is also selectable for manual copying.
 
 Opening history first flushes that note’s pending group. The viewer is a read-only textual reconstruction, not an editable Markdown preview.
 
@@ -145,6 +147,7 @@ Use a disposable test vault first.
    - Select `Parent`; all three should receive logs under `Tracked Changes`.
    - Deselect `Sub` and confirm its subtree stops tracking. Reselect it, then deselect only `B.md`; new edits to `A.md` and `C.md` should still log.
    - Create a new note in `Parent`; it should enroll automatically. A new note under an excluded subfolder should not.
+   - Expand and collapse folders and change several checkboxes. Only one Vault contents tree should remain visible.
 
 2. **Grouping and append-only logs**
    - In a tracked note, type more than 5 characters with pauses shorter than 10 seconds, then stop.
@@ -160,6 +163,7 @@ Use a disposable test vault first.
    - Create at least three entries at different locations in a note.
    - Open history and step through every timestamp. Compare Before/After modes with the edits made.
    - Verify that the complete document is present and only the selected entry is highlighted.
+   - Select and copy part of the document manually. Then choose **Before change** and use **Copy text**; pasting into another editor should produce the complete earlier version.
 
 5. **Restart persistence**
    - Make a tracked edit, wait for its entry, and restart Obsidian.
@@ -171,7 +175,7 @@ Use a disposable test vault first.
    - Select the vault root and confirm no files under `Tracked Changes` become tracked sources.
 
 7. **Rename and move behavior**
-   - Rename a tracked source and confirm its default log filename and H1 title follow while the record ID suffix stays unchanged.
+   - Rename a tracked source and confirm its default log filename and H1 title follow while the record ID suffix stays unchanged. The open History logs section should show the new source name without requiring **Refresh tree**.
    - Move the source into an unselected folder and add another edit. It must append to the associated log, and history must show the new source path for the new entry.
    - Give a log a custom filename, rename its source again, and confirm the custom log name is preserved.
    - Create two same-named notes in different folders and confirm log renaming never overwrites another log.
@@ -189,7 +193,7 @@ Use a disposable test vault first.
 
 10. **Confirmed history deletion**
     - Click a red **Delete** button and cancel; nothing should change.
-    - Click it again and confirm. The log and record should disappear, the source should remain intact, and its tree checkbox should clear.
+    - Click it again and confirm. The record should disappear, the log should move to trash according to the user’s deletion preference, the source should remain intact, and its tree checkbox should clear.
     - If the source belongs to a selected folder, restart Obsidian and confirm the history is not recreated automatically.
 
 11. **Cross-note paste detection**
@@ -221,5 +225,5 @@ Use a disposable test vault first.
 - `settings.ts` — recursive tri-state selection tree and settings.
 - `types.ts` — persisted schemas and shared types.
 - `styles.css` — settings tree and history-view styling.
-- `manifest.json`, `versions.json`, `package.json`, `package-lock.json`, `tsconfig.json`, `esbuild.config.mjs` — plugin/build configuration.
+- `manifest.json`, `versions.json`, `package.json`, `package-lock.json`, `tsconfig.json`, `esbuild.config.mjs`, `eslint.config.mjs` — plugin, build, and lint configuration.
 - `tests/` — automated diff and log/reconstruction tests.
