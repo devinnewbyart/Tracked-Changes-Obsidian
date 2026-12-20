@@ -1,5 +1,6 @@
 # Tracked Changes
 
+> [!NOTE]
 > **A (hopefully) simple guide to using Tracked Changes**
 >
 > 📝 For writers, editors, students, and anyone who works with notes and wants to evaluate their notes' progress/changes
